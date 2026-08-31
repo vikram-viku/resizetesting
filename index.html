@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Resizer & Scaler | 100% Client-Side</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- PDF-Lib for PDF manipulation -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <!-- PDF.js for rendering preview -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(229, 231, 235, 0.8);
+    }
+    .dark .glass-card {
+      background: rgba(30, 41, 59, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.8);
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="p-2 bg-indigo-600 rounded-xl text-white shadow-md shadow-indigo-500/20">
+          <i data-lucide="scaling" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">PDF Resizer Pro</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Client-Side PDF Dimension & Scale Tool</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          100% Private (No Uploads)
+        </span>
+        <button id="sampleBtn" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1.5">
+          <i data-lucide="file-sparkles" class="w-3.5 h-3.5 text-indigo-500"></i>
+          Try Sample PDF
+        </button>
+        <button id="themeToggle" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
+          <i data-lucide="sun-medium" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- Left Column: Controls & Settings (5 cols) -->
+    <div class="lg:col-span-5 space-y-5">
+      
+      <!-- Upload Card -->
+      <div class="glass-card rounded-2xl p-5 shadow-sm">
+        <div id="dropzone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-xl p-6 text-center cursor-pointer transition-all duration-150 bg-slate-50/50 dark:bg-slate-900/50">
+          <input type="file" id="fileInput" accept="application/pdf" class="hidden">
+          <div class="flex flex-col items-center">
+            <div class="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3">
+              <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              Click to upload or drag & drop
+            </p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">PDF documents only</p>
+          </div>
+        </div>
+
+        <!-- Loaded File Info -->
+        <div id="fileInfo" class="hidden mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3 overflow-hidden">
+              <div class="p-2 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 flex-shrink-0">
+                <i data-lucide="file-text" class="w-5 h-5"></i>
+              </div>
+              <div class="truncate">
+                <p id="fileName" class="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">document.pdf</p>
+                <p id="fileMeta" class="text-xs text-slate-500 dark:text-slate-400">1.2 MB • 4 Pages</p>
+              </div>
+            </div>
+            <button id="removeFileBtn" title="Remove file" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Card -->
+      <div id="settingsCard" class="glass-card rounded-2xl p-5 shadow-sm space-y-4 opacity-50 pointer-events-none transition-opacity">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+          <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <i data-lucide="sliders" class="w-4 h-4 text-indigo-500"></i>
+            Resize Configuration
+          </h2>
+          <span class="text-xs text-slate-400">Target Settings</span>
+        </div>
+
+        <!-- Target Preset Selector -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Preset Paper Size</label>
+          <select id="presetSelect" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none">
+            <option value="A4">A4 (210 × 297 mm)</option>
+            <option value="Letter">US Letter (8.5 × 11 in)</option>
+            <option value="A3">A3 (297 × 420 mm)</option>
+            <option value="A5">A5 (148 × 210 mm)</option>
+            <option value="Legal">US Legal (8.5 × 14 in)</option>
+            <option value="Tabloid">Tabloid (11 × 17 in)</option>
+            <option value="Custom">Custom Dimensions...</option>
+          </select>
+        </div>
+
+        <!-- Custom Dimensions Form -->
+        <div id="customDimensions" class="hidden grid-cols-3 gap-2 p-3 bg-slate-100 dark:bg-slate-900/70 rounded-xl">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Width</label>
+            <input type="number" id="customWidth" value="210" min="10" step="any" class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Height</label>
+            <input type="number" id="customHeight" value="297" min="10" step="any" class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Unit</label>
+            <select id="customUnit" class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-indigo-500">
+              <option value="mm">mm</option>
+              <option value="in">inch</option>
+              <option value="pt">points</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Orientation Toggle -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Orientation</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="portraitBtn" type="button" class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300 shadow-sm">
+              <i data-lucide="rectangle-vertical" class="w-4 h-4"></i>
+              Portrait
+            </button>
+            <button id="landscapeBtn" type="button" class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50">
+              <i data-lucide="rectangle-horizontal" class="w-4 h-4"></i>
+              Landscape
+            </button>
+          </div>
+        </div>
+
+        <!-- Scaling Mode -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Scaling Strategy</label>
+          <div class="space-y-2">
+            <label class="flex items-start gap-3 p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
+              <input type="radio" name="scaleMode" value="fit" checked class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+              <div>
+                <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Proportional Fit (Recommended)</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Scales content up or down maintaining aspect ratio without clipping.</p>
+              </div>
+            </label>
+            <label class="flex items-start gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40 cursor-pointer">
+              <input type="radio" name="scaleMode" value="stretch" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+              <div>
+                <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Stretch to Fill</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Forces content to fill exact target width & height (may alter aspect ratio).</p>
+              </div>
+            </label>
+            <label class="flex items-start gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40 cursor-pointer">
+              <input type="radio" name="scaleMode" value="center" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+              <div>
+                <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Center with Original Scale</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Changes page boundary only. Adds margins or crops overflow.</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Margin / Padding Slider -->
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Content Margin</label>
+            <span id="marginValue" class="text-xs font-mono text-indigo-600 dark:text-indigo-400">0 mm</span>
+          </div>
+          <input type="range" id="marginSlider" min="0" max="30" value="0" step="1" class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+        </div>
+
+        <!-- Page Range -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Page Range</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="allPagesBtn" type="button" class="py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300">All Pages</button>
+            <button id="customRangeBtn" type="button" class="py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">Specific Range</button>
+          </div>
+          <input type="text" id="pageRangeInput" placeholder="e.g. 1-3, 5" class="hidden mt-2 w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-indigo-500">
+        </div>
+
+        <!-- Action Button -->
+        <button id="resizeBtn" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Resize & Download PDF</span>
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- Right Column: Live Interactive Preview (7 cols) -->
+    <div class="lg:col-span-7 space-y-4">
+      
+      <!-- Preview Container Card -->
+      <div class="glass-card rounded-2xl p-5 shadow-sm min-h-[580px] flex flex-col">
+        
+        <!-- Preview Top Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="eye" class="w-4 h-4 text-indigo-500"></i>
+              Live Preview
+            </span>
+          </div>
+
+          <!-- Pagination Controls -->
+          <div id="previewPagination" class="hidden items-center gap-2 bg-slate-100 dark:bg-slate-800/80 px-2 py-1 rounded-xl">
+            <button id="prevPage" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Page <span id="currentPageNum" class="font-bold text-indigo-600 dark:text-indigo-400">1</span> of <span id="totalPagesNum">1</span>
+            </span>
+            <button id="nextPage" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dimension Comparison Badges -->
+        <div id="dimensionBadges" class="hidden grid-cols-2 gap-3 my-3">
+          <div class="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <span class="text-[10px] uppercase font-bold text-slate-400 block">Original Page</span>
+            <span id="origDimLabel" class="text-xs font-semibold text-slate-700 dark:text-slate-300">215.9 × 279.4 mm (Letter)</span>
+          </div>
+          <div class="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/50">
+            <span class="text-[10px] uppercase font-bold text-indigo-500 block">Target Resized Page</span>
+            <span id="targetDimLabel" class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">210.0 × 297.0 mm (A4)</span>
+          </div>
+        </div>
+
+        <!-- Preview Canvas Viewport -->
+        <div id="previewViewport" class="flex-1 flex items-center justify-center bg-slate-100/60 dark:bg-slate-900/60 rounded-xl p-4 overflow-hidden relative min-h-[380px]">
+          
+          <!-- Empty State Placeholder -->
+          <div id="emptyPreview" class="text-center p-8 max-w-sm">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-500 mx-auto flex items-center justify-center mb-3">
+              <i data-lucide="file-search" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">No Document Loaded</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Upload a PDF file or click "Try Sample PDF" above to inspect dimensions and live scaling.
+            </p>
+          </div>
+
+          <!-- Target Page Bounds Container -->
+          <div id="targetPageBox" class="hidden relative shadow-2xl transition-all duration-300 flex items-center justify-center bg-white border-2 border-indigo-500/80 rounded">
+            <!-- Simulated Target Paper Margin Guideline -->
+            <div id="marginGuide" class="absolute inset-0 border border-dashed border-amber-400 pointer-events-none transition-all"></div>
+            <!-- Canvas Rendering of Page -->
+            <canvas id="pdfCanvas" class="shadow-sm transition-all duration-300"></canvas>
+          </div>
+
+          <!-- Rendering Spinner -->
+          <div id="renderSpinner" class="hidden absolute inset-0 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2 z-20">
+            <div class="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Rendering preview...</span>
+          </div>
+
+        </div>
+
+        <!-- Helper Note -->
+        <div class="mt-3 flex items-center justify-between text-[11px] text-slate-400">
+          <span class="flex items-center gap-1">
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500"></span> Blue outline represents target paper dimensions
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> Dashed line shows margin boundary
+          </span>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl bg-slate-900 text-white text-xs font-medium border border-slate-700">
+    <i id="toastIcon" data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+    <span id="toastMsg">Ready</span>
+  </div>
+
+  <script>
+    // Initialize PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // App State
+    const state = {
+      pdfBytes: null,
+      pdfJsDoc: null,
+      pdfLibDoc: null,
+      fileName: 'document.pdf',
+      fileSize: 0,
+      totalPages: 0,
+      currentPage: 1,
+      origWidthPt: 595.28,
+      origHeightPt: 841.89,
+      
+      // Target settings
+      preset: 'A4',
+      orientation: 'portrait', // 'portrait' | 'landscape'
+      scaleMode: 'fit', // 'fit' | 'stretch' | 'center'
+      marginMm: 0,
+      customWidthMm: 210,
+      customHeightMm: 297,
+      customUnit: 'mm',
+      pageRangeMode: 'all', // 'all' | 'custom'
+      customPageRange: '',
+    };
+
+    // Standard Paper Sizes in Points (1 pt = 1/72 inch, 1 mm = 2.83465 pt)
+    const PRESETS = {
+      'A4': { widthMm: 210, heightMm: 297, name: 'A4' },
+      'Letter': { widthMm: 215.9, heightMm: 279.4, name: 'US Letter' },
+      'A3': { widthMm: 297, heightMm: 420, name: 'A3' },
+      'A5': { widthMm: 148, heightMm: 210, name: 'A5' },
+      'Legal': { widthMm: 215.9, heightMm: 355.6, name: 'US Legal' },
+      'Tabloid': { widthMm: 279.4, heightMm: 431.8, name: 'Tabloid' },
+    };
+
+    const MM_TO_PT = 2.83465;
+    const INCH_TO_PT = 72;
+
+    // DOM Elements
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const fileName = document.getElementById('fileName');
+    const fileMeta = document.getElementById('fileMeta');
+    const removeFileBtn = document.getElementById('removeFileBtn');
+    const settingsCard = document.getElementById('settingsCard');
+    const presetSelect = document.getElementById('presetSelect');
+    const customDimensions = document.getElementById('customDimensions');
+    const customWidth = document.getElementById('customWidth');
+    const customHeight = document.getElementById('customHeight');
+    const customUnit = document.getElementById('customUnit');
+    const portraitBtn = document.getElementById('portraitBtn');
+    const landscapeBtn = document.getElementById('landscapeBtn');
+    const marginSlider = document.getElementById('marginSlider');
+    const marginValue = document.getElementById('marginValue');
+    const allPagesBtn = document.getElementById('allPagesBtn');
+    const customRangeBtn = document.getElementById('customRangeBtn');
+    const pageRangeInput = document.getElementById('pageRangeInput');
+    const resizeBtn = document.getElementById('resizeBtn');
+    const emptyPreview = document.getElementById('emptyPreview');
+    const targetPageBox = document.getElementById('targetPageBox');
+    const marginGuide = document.getElementById('marginGuide');
+    const pdfCanvas = document.getElementById('pdfCanvas');
+    const previewPagination = document.getElementById('previewPagination');
+    const currentPageNum = document.getElementById('currentPageNum');
+    const totalPagesNum = document.getElementById('totalPagesNum');
+    const prevPage = document.getElementById('prevPage');
+    const nextPage = document.getElementById('nextPage');
+    const dimensionBadges = document.getElementById('dimensionBadges');
+    const origDimLabel = document.getElementById('origDimLabel');
+    const targetDimLabel = document.getElementById('targetDimLabel');
+    const renderSpinner = document.getElementById('renderSpinner');
+    const sampleBtn = document.getElementById('sampleBtn');
+    const themeToggle = document.getElementById('themeToggle');
+
+    // Setup Lucide icons
+    lucide.createIcons();
+
+    // Theme Switcher
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      lucide.createIcons();
+    });
+
+    // Show Toast
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      const toastIcon = document.getElementById('toastIcon');
+      
+      toastMsg.innerText = message;
+      if (type === 'success') {
+        toastIcon.setAttribute('data-lucide', 'check-circle-2');
+        toastIcon.className = 'w-4 h-4 text-emerald-400';
+      } else if (type === 'error') {
+        toastIcon.setAttribute('data-lucide', 'alert-triangle');
+        toastIcon.className = 'w-4 h-4 text-rose-400';
+      } else {
+        toastIcon.setAttribute('data-lucide', 'info');
+        toastIcon.className = 'w-4 h-4 text-indigo-400';
+      }
+      lucide.createIcons();
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+
+    // Convert dimensions to Points
+    function getTargetDimensionsPt() {
+      let widthPt, heightPt;
+
+      if (state.preset === 'Custom') {
+        let w = parseFloat(state.customWidthMm) || 210;
+        let h = parseFloat(state.customHeightMm) || 297;
+        if (state.customUnit === 'in') {
+          widthPt = w * INCH_TO_PT;
+          heightPt = h * INCH_TO_PT;
+        } else if (state.customUnit === 'pt') {
+          widthPt = w;
+          heightPt = h;
+        } else { // mm
+          widthPt = w * MM_TO_PT;
+          heightPt = h * MM_TO_PT;
+        }
+      } else {
+        const p = PRESETS[state.preset] || PRESETS['A4'];
+        widthPt = p.widthMm * MM_TO_PT;
+        heightPt = p.heightMm * MM_TO_PT;
+      }
+
+      // Handle orientation
+      const minDim = Math.min(widthPt, heightPt);
+      const maxDim = Math.max(widthPt, heightPt);
+
+      if (state.orientation === 'portrait') {
+        return { width: minDim, height: maxDim };
+      } else {
+        return { width: maxDim, height: minDim };
+      }
+    }
+
+    function ptToMm(pt) {
+      return (pt / MM_TO_PT).toFixed(1);
+    }
+
+    // Drag and Drop & File Upload handlers
+    dropzone.addEventListener('click', () => fileInput.click());
+    
+    ['dragenter', 'dragover'].forEach(name => {
+      dropzone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-950/30');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+      dropzone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-950/30');
+      });
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelect(e.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileSelect(e.target.files[0]);
+      }
+    });
+
+    removeFileBtn.addEventListener('click', resetApp);
+
+    async function handleFileSelect(file) {
+      if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
+        showToast('Please upload a valid PDF document.', 'error');
+        return;
+      }
+
+      state.fileName = file.name;
+      state.fileSize = (file.size / (1024 * 1024)).toFixed(2);
+      
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        state.pdfBytes = arrayBuffer;
+        await loadPdfDocument(arrayBuffer);
+        showToast('PDF loaded successfully!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error reading PDF: ' + err.message, 'error');
+      }
+    }
+
+    // Load PDF into PDF.js and PDF-Lib
+    async function loadPdfDocument(arrayBuffer) {
+      renderSpinner.classList.remove('hidden');
+
+      // PDF.js instance for preview
+      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+      state.pdfJsDoc = await loadingTask.promise;
+      state.totalPages = state.pdfJsDoc.numPages;
+      state.currentPage = 1;
+
+      // Read first page dimensions
+      const firstPage = await state.pdfJsDoc.getPage(1);
+      const viewport = firstPage.getViewport({ scale: 1 });
+      state.origWidthPt = viewport.width;
+      state.origHeightPt = viewport.height;
+
+      // Update UI Info
+      fileName.innerText = state.fileName;
+      fileMeta.innerText = `${state.fileSize} MB • ${state.totalPages} Page${state.totalPages > 1 ? 's' : ''}`;
+      fileInfo.classList.remove('hidden');
+      dropzone.classList.add('hidden');
+      settingsCard.classList.remove('opacity-50', 'pointer-events-none');
+      emptyPreview.classList.add('hidden');
+      targetPageBox.classList.remove('hidden');
+      previewPagination.classList.remove('hidden');
+      previewPagination.classList.add('flex');
+      dimensionBadges.classList.remove('hidden');
+      dimensionBadges.classList.add('grid');
+
+      currentPageNum.innerText = state.currentPage;
+      totalPagesNum.innerText = state.totalPages;
+      origDimLabel.innerText = `${ptToMm(state.origWidthPt)} × ${ptToMm(state.origHeightPt)} mm`;
+
+      updateOrientationFromDocument();
+      await renderCurrentPagePreview();
+      renderSpinner.classList.add('hidden');
+      lucide.createIcons();
+    }
+
+    function updateOrientationFromDocument() {
+      if (state.origWidthPt > state.origHeightPt) {
+        setOrientation('landscape');
+      } else {
+        setOrientation('portrait');
+      }
+    }
+
+    function setOrientation(orientation) {
+      state.orientation = orientation;
+      if (orientation === 'portrait') {
+        portraitBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300 shadow-sm';
+        landscapeBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50';
+      } else {
+        landscapeBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300 shadow-sm';
+        portraitBtn.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50';
+      }
+      renderCurrentPagePreview();
+    }
+
+    // Render Preview using PDF.js & Canvas
+    async function renderCurrentPagePreview() {
+      if (!state.pdfJsDoc) return;
+      
+      const page = await state.pdfJsDoc.getPage(state.currentPage);
+      const targetDim = getTargetDimensionsPt();
+      
+      targetDimLabel.innerText = `${ptToMm(targetDim.width)} × ${ptToMm(targetDim.height)} mm (${state.preset})`;
+
+      // Calculate container display scale
+      const viewportContainer = document.getElementById('previewViewport');
+      const maxDisplayW = viewportContainer.clientWidth - 40;
+      const maxDisplayH = viewportContainer.clientHeight - 40;
+
+      const displayScale = Math.min(maxDisplayW / targetDim.width, maxDisplayH / targetDim.height, 0.85);
+
+      const targetBoxW = targetDim.width * displayScale;
+      const targetBoxH = targetDim.height * displayScale;
+
+      targetPageBox.style.width = `${targetBoxW}px`;
+      targetPageBox.style.height = `${targetBoxH}px`;
+
+      // Update margin guideline inside box
+      const marginPt = state.marginMm * MM_TO_PT;
+      const marginBoxPx = marginPt * displayScale;
+      marginGuide.style.inset = `${marginBoxPx}px`;
+
+      // Available inner dimensions inside margins
+      const innerTargetW = Math.max(10, targetDim.width - (marginPt * 2));
+      const innerTargetH = Math.max(10, targetDim.height - (marginPt * 2));
+
+      // Calculate scaled canvas size according to scaling mode
+      const origViewport = page.getViewport({ scale: 1 });
+      let renderW, renderH;
+
+      if (state.scaleMode === 'fit') {
+        const scale = Math.min(innerTargetW / origViewport.width, innerTargetH / origViewport.height);
+        renderW = origViewport.width * scale * displayScale;
+        renderH = origViewport.height * scale * displayScale;
+      } else if (state.scaleMode === 'stretch') {
+        renderW = innerTargetW * displayScale;
+        renderH = innerTargetH * displayScale;
+      } else { // center (1:1)
+        renderW = origViewport.width * displayScale;
+        renderH = origViewport.height * displayScale;
+      }
+
+      // Render onto high-DPI canvas
+      const dpr = window.devicePixelRatio || 1;
+      pdfCanvas.width = renderW * dpr;
+      pdfCanvas.height = renderH * dpr;
+      pdfCanvas.style.width = `${renderW}px`;
+      pdfCanvas.style.height = `${renderH}px`;
+
+      const ctx = pdfCanvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0); // reset transform
+      ctx.scale(dpr, dpr);
+
+      const renderViewport = page.getViewport({
+        scale: (renderW / origViewport.width)
+      });
+
+      await page.render({
+        canvasContext: ctx,
+        viewport: renderViewport
+      }).promise;
+
+      // Update button pagination disabled state
+      prevPage.disabled = state.currentPage <= 1;
+      nextPage.disabled = state.currentPage >= state.totalPages;
+      currentPageNum.innerText = state.currentPage;
+    }
+
+    // Pagination Click Handlers
+    prevPage.addEventListener('click', async () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        await renderCurrentPagePreview();
+      }
+    });
+
+    nextPage.addEventListener('click', async () => {
+      if (state.currentPage < state.totalPages) {
+        state.currentPage++;
+        await renderCurrentPagePreview();
+      }
+    });
+
+    // Preset selection change
+    presetSelect.addEventListener('change', (e) => {
+      state.preset = e.target.value;
+      if (state.preset === 'Custom') {
+        customDimensions.classList.remove('hidden');
+        customDimensions.classList.add('grid');
+      } else {
+        customDimensions.classList.add('hidden');
+        customDimensions.classList.remove('grid');
+      }
+      renderCurrentPagePreview();
+    });
+
+    [customWidth, customHeight, customUnit].forEach(el => {
+      el.addEventListener('input', () => {
+        state.customWidthMm = parseFloat(customWidth.value) || 210;
+        state.customHeightMm = parseFloat(customHeight.value) || 297;
+        state.customUnit = customUnit.value;
+        renderCurrentPagePreview();
+      });
+    });
+
+    portraitBtn.addEventListener('click', () => setOrientation('portrait'));
+    landscapeBtn.addEventListener('click', () => setOrientation('landscape'));
+
+    // Scale Mode change
+    document.querySelectorAll('input[name="scaleMode"]').forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        state.scaleMode = e.target.value;
+        renderCurrentPagePreview();
+      });
+    });
+
+    // Margin Slider
+    marginSlider.addEventListener('input', (e) => {
+      state.marginMm = parseInt(e.target.value);
+      marginValue.innerText = `${state.marginMm} mm`;
+      renderCurrentPagePreview();
+    });
+
+    // Page Range selection
+    allPagesBtn.addEventListener('click', () => {
+      state.pageRangeMode = 'all';
+      allPagesBtn.className = 'py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300';
+      customRangeBtn.className = 'py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400';
+      pageRangeInput.classList.add('hidden');
+    });
+
+    customRangeBtn.addEventListener('click', () => {
+      state.pageRangeMode = 'custom';
+      customRangeBtn.className = 'py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300';
+      allPagesBtn.className = 'py-1.5 px-3 rounded-lg border text-xs font-medium transition-all bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400';
+      pageRangeInput.classList.remove('hidden');
+    });
+
+    function parsePageRange(rangeStr, total) {
+      if (!rangeStr.trim()) return Array.from({ length: total }, (_, i) => i);
+      const pages = new Set();
+      const parts = rangeStr.split(',');
+      for (const part of parts) {
+        const p = part.trim();
+        if (p.includes('-')) {
+          const [start, end] = p.split('-').map(n => parseInt(n.trim()));
+          if (!isNaN(start) && !isNaN(end)) {
+            for (let i = Math.max(1, start); i <= Math.min(total, end); i++) {
+              pages.add(i - 1);
+            }
+          }
+        } else {
+          const num = parseInt(p);
+          if (!isNaN(num) && num >= 1 && num <= total) {
+            pages.add(num - 1);
+          }
+        }
+      }
+      return pages.size > 0 ? Array.from(pages).sort((a, b) => a - b) : Array.from({ length: total }, (_, i) => i);
+    }
+
+    // Process & Resize PDF using PDF-Lib
+    resizeBtn.addEventListener('click', async () => {
+      if (!state.pdfBytes) {
+        showToast('Please upload a PDF first.', 'error');
+        return;
+      }
+
+      resizeBtn.disabled = true;
+      resizeBtn.innerHTML = `
+        <div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+        <span>Processing Document...</span>
+      `;
+
+      try {
+        const { PDFDocument } = PDFLib;
+        const srcDoc = await PDFDocument.load(state.pdfBytes);
+        const outDoc = await PDFDocument.create();
+
+        const targetDim = getTargetDimensionsPt();
+        const marginPt = state.marginMm * MM_TO_PT;
+        const innerW = targetDim.width - (marginPt * 2);
+        const innerH = targetDim.height - (marginPt * 2);
+
+        const pageIndices = state.pageRangeMode === 'all' 
+          ? Array.from({ length: srcDoc.getPageCount() }, (_, i) => i)
+          : parsePageRange(pageRangeInput.value, srcDoc.getPageCount());
+
+        const embeddedPages = await outDoc.embedPdf(srcDoc, pageIndices);
+
+        for (let i = 0; i < embeddedPages.length; i++) {
+          const embedded = embeddedPages[i];
+          const origW = embedded.width;
+          const origH = embedded.height;
+
+          // Create new page with exact target dimensions
+          const newPage = outDoc.addPage([targetDim.width, targetDim.height]);
+
+          let drawW, drawH, posX, posY;
+
+          if (state.scaleMode === 'fit') {
+            const scale = Math.min(innerW / origW, innerH / origH);
+            drawW = origW * scale;
+            drawH = origH * scale;
+            posX = marginPt + (innerW - drawW) / 2;
+            posY = marginPt + (innerH - drawH) / 2;
+          } else if (state.scaleMode === 'stretch') {
+            drawW = innerW;
+            drawH = innerH;
+            posX = marginPt;
+            posY = marginPt;
+          } else { // Center original scale
+            drawW = origW;
+            drawH = origH;
+            posX = (targetDim.width - origW) / 2;
+            posY = (targetDim.height - origH) / 2;
+          }
+
+          newPage.drawPage(embedded, {
+            x: posX,
+            y: posY,
+            width: drawW,
+            height: drawH,
+          });
+        }
+
+        const outBytes = await outDoc.save();
+        const blob = new Blob([outBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = url;
+        const originalBase = state.fileName.replace(/\.pdf$/i, '');
+        a.download = `${originalBase}-resized-${state.preset.toLowerCase()}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        showToast('Resized PDF downloaded successfully!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error processing PDF: ' + err.message, 'error');
+      } finally {
+        resizeBtn.disabled = false;
+        resizeBtn.innerHTML = `
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Resize & Download PDF</span>
+        `;
+        lucide.createIcons();
+      }
+    });
+
+    // Reset Application State
+    function resetApp() {
+      state.pdfBytes = null;
+      state.pdfJsDoc = null;
+      state.pdfLibDoc = null;
+      fileInput.value = '';
+      fileInfo.classList.add('hidden');
+      dropzone.classList.remove('hidden');
+      settingsCard.classList.add('opacity-50', 'pointer-events-none');
+      emptyPreview.classList.remove('hidden');
+      targetPageBox.classList.add('hidden');
+      previewPagination.classList.add('hidden');
+      dimensionBadges.classList.add('hidden');
+    }
+
+    // Try Sample PDF generator
+    sampleBtn.addEventListener('click', async () => {
+      try {
+        const { PDFDocument, rgb, StandardFonts } = PDFLib;
+        const sampleDoc = await PDFDocument.create();
+        const font = await sampleDoc.embedFont(StandardFonts.HelveticaBold);
+        const subFont = await sampleDoc.embedFont(StandardFonts.Helvetica);
+
+        // Page 1
+        const p1 = sampleDoc.addPage([612, 792]); // US Letter
+        p1.drawRectangle({
+          x: 40,
+          y: 40,
+          width: 532,
+          height: 712,
+          borderColor: rgb(0.39, 0.4, 0.95),
+          borderWidth: 2,
+          color: rgb(0.97, 0.98, 1),
+        });
+        p1.drawText('Sample Document (US Letter)', {
+          x: 60,
+          y: 700,
+          size: 24,
+          font: font,
+          color: rgb(0.2, 0.2, 0.3),
+        });
+        p1.drawText('This sample PDF was generated right in your browser.', {
+          x: 60,
+          y: 660,
+          size: 14,
+          font: subFont,
+          color: rgb(0.4, 0.4, 0.5),
+        });
+        p1.drawText('Try changing preset to A4 or custom dimensions, orientation, and margins!', {
+          x: 60,
+          y: 630,
+          size: 12,
+          font: subFont,
+          color: rgb(0.4, 0.4, 0.5),
+        });
+
+        // Page 2
+        const p2 = sampleDoc.addPage([612, 792]);
+        p2.drawRectangle({
+          x: 40,
+          y: 40,
+          width: 532,
+          height: 712,
+          borderColor: rgb(0.1, 0.7, 0.5),
+          borderWidth: 2,
+          color: rgb(0.96, 1, 0.98),
+        });
+        p2.drawText('Sample Document - Page 2', {
+          x: 60,
+          y: 700,
+          size: 22,
+          font: font,
+          color: rgb(0.1, 0.4, 0.3),
+        });
+        p2.drawText('Multi-page documents resize accurately with proportional vector scaling.', {
+          x: 60,
+          y: 660,
+          size: 13,
+          font: subFont,
+          color: rgb(0.3, 0.5, 0.4),
+        });
+
+        const sampleBytes = await sampleDoc.save();
+        state.fileName = 'sample-letter-document.pdf';
+        state.fileSize = (sampleBytes.length / (1024 * 1024)).toFixed(2);
+        state.pdfBytes = sampleBytes.buffer;
+        await loadPdfDocument(sampleBytes.buffer);
+        showToast('Sample PDF loaded!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to create sample: ' + err.message, 'error');
+      }
+    });
+
+    // Window resize handler for preview recalculation
+    window.addEventListener('resize', () => {
+      if (state.pdfJsDoc) {
+        renderCurrentPagePreview();
+      }
+    });
+  </script>
+</body>
+</html>
